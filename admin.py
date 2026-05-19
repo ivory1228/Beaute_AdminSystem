@@ -282,52 +282,93 @@ def show_admin(main_app=None):
         year_hv.set(str(today.year))
 
     def refresh_dashboard():
-        """Refresh the appointments display."""
+        """Refresh the active schedule and history display."""
         try:
-            for widget in calendar_scroll.winfo_children(): 
+            for widget in active_scroll.winfo_children():
                 widget.destroy()
-            
+            for widget in history_scroll.winfo_children():
+                widget.destroy()
+
             rows = get_all_appointments()
-            
-            if not rows:
+            active_rows = []
+            history_rows = []
+
+            for row in rows:
+                if len(row) > 12 and row[12] != "Scheduled":
+                    history_rows.append(row)
+                else:
+                    active_rows.append(row)
+
+            if not active_rows:
                 empty_label = ctk.CTkLabel(
-                    calendar_scroll, 
-                    text="📭 No appointments yet. Create your first booking!",
+                    active_scroll,
+                    text="📭 No active appointments yet. Create your first booking!",
                     font=("Arial", 14, "bold"),
                     text_color=TEXT_LIGHT
                 )
                 empty_label.pack(pady=50)
-                update_stats()
-                return
-            
-            # Group appointments by date
-            grouped_data = {}
-            for row in rows:
-                date_key = row[3]
-                if date_key not in grouped_data:
-                    grouped_data[date_key] = []
-                grouped_data[date_key].append(row)
-            
-            # Display grouped appointments
-            for date_key in sorted(grouped_data.keys(), key=lambda x: datetime.strptime(x.split(',')[0], '%B %d') if ',' in x else datetime.min):
-                lbl_group = ctk.CTkLabel(
-                    calendar_scroll, 
-                    text=f"📅 {date_key.upper()}", 
-                    font=("Arial", 13, "bold"), 
-                    text_color=PRIMARY
+            else:
+                grouped_data = {}
+                for row in active_rows:
+                    date_key = row[3]
+                    if date_key not in grouped_data:
+                        grouped_data[date_key] = []
+                    grouped_data[date_key].append(row)
+
+                for date_key in sorted(grouped_data.keys(), key=lambda x: datetime.strptime(x.split(',')[0], '%B %d') if ',' in x else datetime.min):
+                    lbl_group = ctk.CTkLabel(
+                        active_scroll,
+                        text=f"📅 {date_key.upper()}",
+                        font=("Arial", 13, "bold"),
+                        text_color=PRIMARY
+                    )
+                    lbl_group.pack(anchor="w", pady=(15, 8), padx=15)
+
+                    for appt in grouped_data[date_key]:
+                        display_appointment_card(appt)
+
+            if not history_rows:
+                empty_history = ctk.CTkLabel(
+                    history_scroll,
+                    text="🕘 No history yet. Completed and cancelled appointments will appear here.",
+                    font=("Arial", 14, "bold"),
+                    text_color=TEXT_LIGHT
                 )
-                lbl_group.pack(anchor="w", pady=(15, 8), padx=15)
-                
-                for appt in grouped_data[date_key]:
-                    display_appointment_card(appt)
-            
+                empty_history.pack(pady=50)
+            else:
+                grouped_history = {}
+                for row in history_rows:
+                    date_key = row[3]
+                    if date_key not in grouped_history:
+                        grouped_history[date_key] = []
+                    grouped_history[date_key].append(row)
+
+                for date_key in sorted(grouped_history.keys(), key=lambda x: datetime.strptime(x.split(',')[0], '%B %d') if ',' in x else datetime.min):
+                    lbl_group = ctk.CTkLabel(
+                        history_scroll,
+                        text=f"📅 {date_key.upper()}",
+                        font=("Arial", 13, "bold"),
+                        text_color=PRIMARY
+                    )
+                    lbl_group.pack(anchor="w", pady=(15, 8), padx=15)
+
+                    for appt in grouped_history[date_key]:
+                        display_history_card(appt)
+
             update_stats()
-            
+
         except Exception as e:
             print(f"Error refreshing dashboard: {e}")
             error_label = ctk.CTkLabel(
-                calendar_scroll, 
+                active_scroll,
                 text=f"❌ Error loading appointments",
+                font=("Arial", 12),
+                text_color=DANGER
+            )
+            error_label.pack(pady=20)
+            error_label = ctk.CTkLabel(
+                history_scroll,
+                text=f"❌ Error loading history",
                 font=("Arial", 12),
                 text_color=DANGER
             )
@@ -336,7 +377,7 @@ def show_admin(main_app=None):
     def display_appointment_card(appt):
         """Display a single appointment card."""
         card = ctk.CTkFrame(
-            calendar_scroll, 
+            active_scroll,
             fg_color=CARD_BG, 
             corner_radius=12, 
             border_width=2,
@@ -461,9 +502,8 @@ def show_admin(main_app=None):
             ):
                 # Mark DP as forfeited
                 if mark_dp_forfeited(appt[0]):
-                    # Recompute remaining balance from stored price/dp values and persist
                     try:
-                        # appt tuple: id, name, contact, date, time, services, price, price_status, dp_amount, dp_status, remaining_balance, dp_forfeited
+                        update_appointment_status(appt[0], appt[7], appt[9], "Cancelled")
                         total_price = appt[6]
                         dp_amt = appt[8]
                         dp_stat = appt[9]
@@ -510,6 +550,55 @@ def show_admin(main_app=None):
             font=("Arial", 10, "bold"), 
             command=delete_appt
         ).pack(side="left", padx=4)
+
+    def display_history_card(appt):
+        """Display a history appointment card."""
+        card = ctk.CTkFrame(
+            history_scroll,
+            fg_color=CARD_BG,
+            corner_radius=12,
+            border_width=2,
+            border_color=BORDER_COLOR
+        )
+        card.pack(fill="x", pady=6, padx=12)
+
+        left_section = ctk.CTkFrame(card, fg_color="transparent")
+        left_section.pack(side="left", padx=15, pady=12, fill="both", expand=True)
+
+        ctk.CTkLabel(
+            left_section,
+            text=f"🕐 {appt[4]}",
+            font=("Arial", 11, "bold"),
+            text_color=ACCENT
+        ).pack(anchor="w")
+
+        ctk.CTkLabel(
+            left_section,
+            text=appt[1],
+            font=("Segoe UI", 15, "bold"),
+            text_color=PRIMARY
+        ).pack(anchor="w")
+
+        ctk.CTkLabel(
+            left_section,
+            text=f"✨ {appt[5]}",
+            font=("Arial", 11),
+            text_color=TEXT_DARK
+        ).pack(anchor="w")
+
+        ctk.CTkLabel(
+            left_section,
+            text=f"Status: {appt[12] if len(appt) > 12 else 'Done'}",
+            font=("Arial", 10, "bold"),
+            text_color=PRIMARY
+        ).pack(anchor="w", pady=(4, 0))
+
+        ctk.CTkLabel(
+            left_section,
+            text=f"Total: {appt[6]} ({appt[7]}) | DP: {appt[8]} ({appt[9]})",
+            font=("Arial", 10),
+            text_color=TEXT_LIGHT
+        ).pack(anchor="w", pady=(2, 0))
 
     def update_stats():
         """Update statistics cards."""
@@ -866,10 +955,19 @@ def show_admin(main_app=None):
         command=refresh_dashboard
     ).pack(side="right")
     
-    # Appointments list
-    calendar_scroll = ctk.CTkScrollableFrame(right_panel, fg_color="transparent")
-    calendar_scroll.pack(fill="both", expand=True)
-    
+    # Appointments and history tabs
+    calendar_tabs = ctk.CTkTabview(right_panel, width=900)
+    calendar_tabs.pack(fill="both", expand=True)
+    calendar_tabs.add("Appointments")
+    calendar_tabs.add("History")
+    calendar_tabs.set("Appointments")
+
+    active_scroll = ctk.CTkScrollableFrame(calendar_tabs.tab("Appointments"), fg_color="transparent")
+    active_scroll.pack(fill="both", expand=True)
+
+    history_scroll = ctk.CTkScrollableFrame(calendar_tabs.tab("History"), fg_color="transparent")
+    history_scroll.pack(fill="both", expand=True)
+
     # Load initial data
     refresh_dashboard()
     

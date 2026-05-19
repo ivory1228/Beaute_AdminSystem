@@ -70,7 +70,7 @@ def add_appointment(customer_name, contact, date, time_range, services, price, p
             INSERT INTO appointments 
             (customer_name, contact, date, time_range, services, price, price_status, dp_amount, dp_status, remaining_balance, dp_forfeited, appointment_status, notes) 
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, (customer_name, contact, date, time_range, services, price, price_status, dp_amount, dp_status, remaining_balance, "No", notes, appointment_status))
+        """, (customer_name, contact, date, time_range, services, price, price_status, dp_amount, dp_status, remaining_balance, "No", appointment_status, notes))
         conn.commit()
         conn.close()
         return True
